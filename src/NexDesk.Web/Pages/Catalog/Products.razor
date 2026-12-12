@@ -1,0 +1,164 @@
+@page "/catalog/products"
+@using NexDesk.Web.Services
+@inject CatalogService CatalogService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Products - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Products</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage products and catalog items</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Product Catalog</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">Add Product</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_products" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.Name" Title="Name" />
+                <PropertyColumn Property="x => x.SKU" Title="SKU" />
+                <PropertyColumn Property="x => x.CategoryName" Title="Category" />
+                <PropertyColumn Property="x => x.DefaultUnitName" Title="Unit" />
+                <PropertyColumn Property="x => x.IsActive" Title="Active" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="ProductViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.AddBox" Class="mr-3 mb-n1" />
+            Create Product
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newProduct.Name" Label="Product Name" Required="true" RequiredError="Name is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newProduct.SKU" Label="SKU" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newProduct.Description" Label="Description" Lines="3" />
+                </MudItem>
+                
+                @* In a real app, these would be MudSelect dropdowns populated from the API. We'll use text fields for now just to make it work without building extra API endpoints yet. *@
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newProduct.CategoryName" Label="Category (mocked for now)" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newProduct.DefaultUnitName" Label="Unit (mocked for now)" />
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Inventory Tracking</MudText>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudCheckBox @bind-Value="_newProduct.IsSerialNumberTracked" Label="Serial Numbers" Color="Color.Primary" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudCheckBox @bind-Value="_newProduct.IsBatchTracked" Label="Batch Tracking" Color="Color.Primary" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudCheckBox @bind-Value="_newProduct.HasExpirationDate" Label="Expiration Dates" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success)">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<ProductViewModel> _products = new();
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    
+    // Mock view model for the form. We'll map this to the request.
+    private ProductViewModel _newProduct = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProductsAsync();
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        _loading = true;
+        try
+        {
+            _products = await CatalogService.GetProductsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading products: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newProduct = new ProductViewModel();
+        _createDialogVisible = true;
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        // Note: In a real app we'd map the selected CategoryId and UnitId. 
+        // For this demo, we'll just generate random GUIDs since we don't have the lookup endpoints yet.
+        var request = new CreateProductRequest
+        {
+            Name = _newProduct.Name,
+            Description = _newProduct.Description,
+            SKU = _newProduct.SKU,
+            Barcode = _newProduct.Barcode,
+            CategoryId = Guid.NewGuid(), 
+            DefaultUnitId = Guid.NewGuid(),
+            IsSerialNumberTracked = _newProduct.IsSerialNumberTracked,
+            IsBatchTracked = _newProduct.IsBatchTracked,
+            HasExpirationDate = _newProduct.HasExpirationDate
+        };
+
+        var result = await CatalogService.CreateProductAsync(request);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Product created successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadProductsAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to create product", Severity.Error);
+        }
+    }
+}

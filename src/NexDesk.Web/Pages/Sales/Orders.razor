@@ -1,0 +1,175 @@
+@page "/sales/orders"
+@using NexDesk.Web.Services
+@inject SalesService SalesService
+@inject CrmService CrmService
+@inject CatalogService CatalogService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Sales Orders - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Sales Orders</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage customer sales orders and track statuses</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Sales Order List</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">New Sales Order</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_orders" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.OrderNumber" Title="Order #" />
+                <PropertyColumn Property="x => x.CustomerName" Title="Customer" />
+                <PropertyColumn Property="x => x.OrderDate" Title="Date" Format="d" />
+                <PropertyColumn Property="x => x.TotalAmount" Title="Total" Format="C" />
+                <PropertyColumn Property="x => x.Status" Title="Status" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="SalesOrderViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" Class="mr-3 mb-n1" />
+            Create Sales Order
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudSelect T="Guid" Label="Customer" @bind-Value="_newOrder.CustomerId" Required="true" RequiredError="Customer is required!">
+                        @foreach (var customer in _customers)
+                        {
+                            <MudSelectItem Value="@customer.Id">@customer.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newOrder.Notes" Label="Notes" Lines="3" />
+                </MudItem>
+            </MudGrid>
+            
+            <MudText Typo="Typo.h6" Class="mt-6 mb-4">Order Items</MudText>
+            
+            @foreach (var item in _newOrder.Items)
+            {
+                <MudGrid Class="align-center mb-2">
+                    <MudItem xs="12" sm="5">
+                        <MudSelect T="Guid" Label="Product" @bind-Value="item.ProductId" Required="true" RequiredError="Product is required!">
+                            @foreach (var product in _products)
+                            {
+                                <MudSelectItem Value="@product.Id">@product.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="2">
+                        <MudNumericField @bind-Value="item.Quantity" Label="Qty" Min="1" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudNumericField @bind-Value="item.UnitPrice" Label="Price" Format="C" />
+                    </MudItem>
+                    <MudItem xs="12" sm="2">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => RemoveItem(item))" />
+                    </MudItem>
+                </MudGrid>
+            }
+            
+            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItem" Class="mt-2">Add Item</MudButton>
+            
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success || !_newOrder.Items.Any())">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<SalesOrderViewModel> _orders = new();
+    private List<CustomerViewModel> _customers = new();
+    private List<ProductViewModel> _products = new();
+    
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    
+    private CreateSalesOrderRequest _newOrder = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            _orders = await SalesService.GetSalesOrdersAsync();
+            _customers = await CrmService.GetCustomersAsync();
+            _products = await CatalogService.GetProductsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading data: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newOrder = new CreateSalesOrderRequest();
+        _newOrder.Items.Add(new CreateSalesOrderItemRequest { Quantity = 1 });
+        _createDialogVisible = true;
+    }
+
+    private void AddItem()
+    {
+        _newOrder.Items.Add(new CreateSalesOrderItemRequest { Quantity = 1 });
+    }
+
+    private void RemoveItem(CreateSalesOrderItemRequest item)
+    {
+        _newOrder.Items.Remove(item);
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        var result = await SalesService.CreateSalesOrderAsync(_newOrder);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Sales Order created successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadDataAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to create order", Severity.Error);
+        }
+    }
+}

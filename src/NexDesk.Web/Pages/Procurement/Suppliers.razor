@@ -1,0 +1,151 @@
+@page "/procurement/suppliers"
+@using NexDesk.Web.Services
+@inject ProcurementService ProcurementService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Suppliers - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Suppliers</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage procurement suppliers and vendors</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Supplier Directory</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">Add Supplier</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_suppliers" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.Code" Title="Code" />
+                <PropertyColumn Property="x => x.Name" Title="Name" />
+                <PropertyColumn Property="x => x.ContactPerson" Title="Contact" />
+                <PropertyColumn Property="x => x.Email" Title="Email" />
+                <PropertyColumn Property="x => x.Phone" Title="Phone" />
+                <PropertyColumn Property="x => x.IsActive" Title="Active" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="SupplierViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.AddBusiness" Class="mr-3 mb-n1" />
+            Create Supplier
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="_newSupplier.Code" Label="Code" Required="true" RequiredError="Code is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_newSupplier.Name" Label="Name" Required="true" RequiredError="Name is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newSupplier.ContactPerson" Label="Contact Person" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newSupplier.TaxId" Label="Tax ID (NPWP)" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newSupplier.Email" Label="Email" InputType="InputType.Email" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newSupplier.Phone" Label="Phone" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newSupplier.Address" Label="Address" Lines="3" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success)">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<SupplierViewModel> _suppliers = new();
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    
+    private SupplierViewModel _newSupplier = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSuppliersAsync();
+    }
+
+    private async Task LoadSuppliersAsync()
+    {
+        _loading = true;
+        try
+        {
+            _suppliers = await ProcurementService.GetSuppliersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading suppliers: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newSupplier = new SupplierViewModel();
+        _createDialogVisible = true;
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        var request = new CreateSupplierRequest
+        {
+            Name = _newSupplier.Name,
+            Code = _newSupplier.Code,
+            ContactPerson = _newSupplier.ContactPerson,
+            Email = _newSupplier.Email,
+            Phone = _newSupplier.Phone,
+            Address = _newSupplier.Address,
+            TaxId = _newSupplier.TaxId
+        };
+
+        var result = await ProcurementService.CreateSupplierAsync(request);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Supplier created successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadSuppliersAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to create supplier", Severity.Error);
+        }
+    }
+}

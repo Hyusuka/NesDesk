@@ -1,0 +1,526 @@
+@page "/helpdesk/tickets"
+@attribute [Authorize]
+@inject HelpdeskService HelpdeskService
+@inject HrService HrService
+@inject AssetService AssetService
+@inject ISnackbar Snackbar
+
+<PageTitle>IT Tickets - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">IT Helpdesk & Tickets</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-6">Track incidents, service requests, assignments, SLA deadlines, and resolution history</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Tickets Queue</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">New Ticket</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudGrid Class="mb-4">
+            <MudItem xs="12" sm="4">
+                <MudTextField @bind-Value="_search" Label="Search ticket #, title, description" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudSelect @bind-Value="_statusFilter" T="int?" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem T="int?" Value="1">Open</MudSelectItem>
+                    <MudSelectItem T="int?" Value="2">Assigned</MudSelectItem>
+                    <MudSelectItem T="int?" Value="3">In Progress</MudSelectItem>
+                    <MudSelectItem T="int?" Value="4">Waiting User</MudSelectItem>
+                    <MudSelectItem T="int?" Value="5">Resolved</MudSelectItem>
+                    <MudSelectItem T="int?" Value="6">Closed</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudSelect @bind-Value="_priorityFilter" T="int?" Label="Priority" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem T="int?" Value="1">Low</MudSelectItem>
+                    <MudSelectItem T="int?" Value="2">Medium</MudSelectItem>
+                    <MudSelectItem T="int?" Value="3">High</MudSelectItem>
+                    <MudSelectItem T="int?" Value="4">Critical</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex align-center">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" OnClick="LoadTicketsAsync">Filter</MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudDataGrid Items="@_tickets" Filterable="true" SortMode="@SortMode.Multiple" Loading="@_loading" Hover="true" Dense="true">
+            <Columns>
+                <PropertyColumn Property="x => x.TicketNumber" Title="Ticket #" />
+                <PropertyColumn Property="x => x.Title" Title="Title" />
+                <TemplateColumn Title="Category">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">@GetCategoryName(context.Item.Category)</MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="Priority">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(context.Item.Priority)">@GetPriorityName(context.Item.Priority)</MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="Status">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Item.Status)">@GetStatusName(context.Item.Status)</MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+                <PropertyColumn Property="x => x.ReporterName" Title="Reporter" />
+                <TemplateColumn Title="Assignee">
+                    <CellTemplate>@(context.Item.AssigneeName ?? "Unassigned")</CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="SLA Due">
+                    <CellTemplate>@(context.Item.DueDate?.ToString("yyyy-MM-dd HH:mm") ?? "—")</CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="Actions" Sortable="false">
+                    <CellTemplate>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenDetailDialog(context.Item.Id))">
+                            Manage
+                        </MudButton>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="TicketViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+@* ─── Create Ticket Dialog ────────────────────────────────────────────── *@
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.ConfirmationNumber" Class="mr-3 mb-n1" />
+            Create IT Ticket
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_createForm" @bind-IsValid="@_createValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newTicket.Title" Label="Title" Required="true" RequiredError="Title is required" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_newTicket.Category" T="int" Label="Category" Variant="Variant.Outlined">
+                        <MudSelectItem T="int" Value="1">Network</MudSelectItem>
+                        <MudSelectItem T="int" Value="2">Hardware</MudSelectItem>
+                        <MudSelectItem T="int" Value="3">Software</MudSelectItem>
+                        <MudSelectItem T="int" Value="4">Account</MudSelectItem>
+                        <MudSelectItem T="int" Value="5">Security</MudSelectItem>
+                        <MudSelectItem T="int" Value="6">Server</MudSelectItem>
+                        <MudSelectItem T="int" Value="7">Database</MudSelectItem>
+                        <MudSelectItem T="int" Value="8">Other</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_newTicket.Priority" T="int" Label="Priority" Variant="Variant.Outlined">
+                        <MudSelectItem T="int" Value="1">Low (24h SLA)</MudSelectItem>
+                        <MudSelectItem T="int" Value="2">Medium (8h SLA)</MudSelectItem>
+                        <MudSelectItem T="int" Value="3">High (4h SLA)</MudSelectItem>
+                        <MudSelectItem T="int" Value="4">Critical (2h SLA)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_newTicket.ReporterId" T="Guid?" Label="Reporter (Employee)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var emp in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)emp.Id)">@emp.FirstName @emp.LastName (@emp.EmployeeNumber)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_newTicket.AssigneeId" T="Guid?" Label="Assign To (Optional)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var emp in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)emp.Id)">@emp.FirstName @emp.LastName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect @bind-Value="_newTicket.AssetId" T="Guid?" Label="Related IT Asset (Optional)" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var asset in _assets)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)asset.Id)">@asset.AssetTag - @asset.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newTicket.Description" Label="Description" Lines="4" Required="true" RequiredError="Description is required" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _createDialogVisible = false)">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreateAsync" Disabled="@(_saving || !_createValid)">Create Ticket</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@* ─── Ticket Detail & Workflow Dialog ─────────────────────────────────── *@
+
+<MudDialog @bind-Visible="_detailDialogVisible" Options="_detailDialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @(_selectedTicket?.TicketNumber ?? "Ticket Details") — @_selectedTicket?.Title
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loadingDetail)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_selectedTicket is not null)
+        {
+            <MudGrid Class="mb-4">
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Status</MudText><br />
+                    <MudChip T="string" Color="@GetStatusColor(_selectedTicket.Status)">@GetStatusName(_selectedTicket.Status)</MudChip>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Priority</MudText><br />
+                    <MudChip T="string" Color="@GetPriorityColor(_selectedTicket.Priority)">@GetPriorityName(_selectedTicket.Priority)</MudChip>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">SLA Due</MudText><br />
+                    <MudText Typo="Typo.body2">@(_selectedTicket.DueDate?.ToString("yyyy-MM-dd HH:mm") ?? "—")</MudText>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.body2">@_selectedTicket.Description</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <MudDivider Class="my-3" />
+
+            <MudGrid Class="mb-4">
+                <MudItem xs="12" sm="7">
+                    <MudSelect @bind-Value="_assignEmployeeId" T="Guid?" Label="Assignee" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var emp in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)emp.Id)">@emp.FirstName @emp.LastName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="5" Class="d-flex align-center">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="AssignSelectedTicketAsync" Disabled="@(_saving || !_assignEmployeeId.HasValue)" FullWidth="true">
+                        Assign Ticket
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+
+            <MudStack Row="true" Spacing="2" Class="mb-4" Wrap="Wrap.Wrap">
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Info" OnClick="@(() => TransitionTicketAsync(3))" Disabled="@_saving">Start Progress</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Warning" OnClick="@(() => TransitionTicketAsync(4))" Disabled="@_saving">Waiting User</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => TransitionTicketAsync(5))" Disabled="@_saving">Resolve</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Dark" OnClick="@(() => TransitionTicketAsync(6))" Disabled="@_saving">Close</MudButton>
+                @if (_selectedTicket.Status is 5 or 6)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => TransitionTicketAsync(1))" Disabled="@_saving">Reopen</MudButton>
+                }
+            </MudStack>
+
+            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-4">
+                <MudTabPanel Text="@($"Comments ({_selectedTicket.Comments.Count})")">
+                    <MudStack Spacing="2" Class="mb-3">
+                        @foreach (var comment in _selectedTicket.Comments)
+                        {
+                            <MudPaper Outlined="true" Class="pa-3">
+                                <div class="d-flex justify-space-between">
+                                    <MudText Typo="Typo.subtitle2">@comment.AuthorName</MudText>
+                                    <div>
+                                        @if (comment.IsInternal)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">Internal</MudChip>
+                                        }
+                                        <MudText Typo="Typo.caption" Class="ml-2">@comment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</MudText>
+                                    </div>
+                                </div>
+                                <MudText Typo="Typo.body2" Class="mt-1">@comment.Content</MudText>
+                            </MudPaper>
+                        }
+                    </MudStack>
+                    <MudTextField @bind-Value="_newComment" Label="Add a comment" Lines="2" Variant="Variant.Outlined" Class="mb-2" />
+                    <div class="d-flex justify-space-between align-center">
+                        <MudCheckBox @bind-Value="_newCommentInternal" Label="Internal note" Color="Color.Warning" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="SubmitCommentAsync" Disabled="@(_saving || string.IsNullOrWhiteSpace(_newComment))">
+                            Post Comment
+                        </MudButton>
+                    </div>
+                </MudTabPanel>
+                <MudTabPanel Text="@($"History ({_selectedTicket.History.Count})")">
+                    <MudTable Items="@_selectedTicket.History" Dense="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>When</MudTh>
+                            <MudTh>Field</MudTh>
+                            <MudTh>From</MudTh>
+                            <MudTh>To</MudTh>
+                            <MudTh>By</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.ChangedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                            <MudTd>@context.FieldName</MudTd>
+                            <MudTd>@(context.OldValue ?? "—")</MudTd>
+                            <MudTd>@(context.NewValue ?? "—")</MudTd>
+                            <MudTd>@context.ChangedByName</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudTabPanel>
+            </MudTabs>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _detailDialogVisible = false)">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<TicketViewModel> _tickets = [];
+    private List<EmployeeViewModel> _employees = [];
+    private List<AssetViewModel> _assets = [];
+    private bool _loading = true;
+    private bool _saving;
+
+    private string? _search;
+    private int? _statusFilter;
+    private int? _priorityFilter;
+
+    private bool _createDialogVisible;
+    private MudForm _createForm = null!;
+    private bool _createValid;
+    private CreateTicketRequest _newTicket = new();
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    private bool _detailDialogVisible;
+    private bool _loadingDetail;
+    private TicketDetailViewModel? _selectedTicket;
+    private Guid? _assignEmployeeId;
+    private string _newComment = string.Empty;
+    private bool _newCommentInternal;
+    private readonly DialogOptions _detailDialogOptions = new() { MaxWidth = MaxWidth.Large, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadTicketsAsync(), LoadLookupsAsync());
+    }
+
+    private async Task LoadLookupsAsync()
+    {
+        try
+        {
+            _employees = await HrService.GetEmployeesAsync();
+            _assets = await AssetService.GetAssetsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading lookup data: {ex.Message}", Severity.Warning);
+        }
+    }
+
+    private async Task LoadTicketsAsync()
+    {
+        _loading = true;
+        try
+        {
+            _tickets = await HelpdeskService.GetTicketsAsync(_statusFilter, _priorityFilter, null, _search);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading tickets: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newTicket = new CreateTicketRequest
+        {
+            ReporterId = _employees.FirstOrDefault()?.Id
+        };
+        _createDialogVisible = true;
+    }
+
+    private async Task SubmitCreateAsync()
+    {
+        await _createForm.Validate();
+        if (!_createForm.IsValid) return;
+
+        _saving = true;
+        try
+        {
+            var result = await HelpdeskService.CreateTicketAsync(_newTicket);
+            if (result.Success)
+            {
+                Snackbar.Add("Ticket created successfully", Severity.Success);
+                _createDialogVisible = false;
+                await LoadTicketsAsync();
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Failed to create ticket", Severity.Error);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task OpenDetailDialog(Guid ticketId)
+    {
+        _detailDialogVisible = true;
+        await ReloadSelectedTicketAsync(ticketId);
+    }
+
+    private async Task ReloadSelectedTicketAsync(Guid ticketId)
+    {
+        _loadingDetail = true;
+        try
+        {
+            _selectedTicket = await HelpdeskService.GetTicketByIdAsync(ticketId);
+            _assignEmployeeId = _selectedTicket?.AssigneeId;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading ticket details: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingDetail = false;
+        }
+    }
+
+    private async Task AssignSelectedTicketAsync()
+    {
+        if (_selectedTicket is null || !_assignEmployeeId.HasValue) return;
+
+        _saving = true;
+        try
+        {
+            var result = await HelpdeskService.AssignTicketAsync(_selectedTicket.Id, _assignEmployeeId.Value);
+            if (result.Success)
+            {
+                Snackbar.Add("Ticket assigned", Severity.Success);
+                await ReloadSelectedTicketAsync(_selectedTicket.Id);
+                await LoadTicketsAsync();
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Assignment failed", Severity.Error);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task TransitionTicketAsync(int newStatus)
+    {
+        if (_selectedTicket is null) return;
+
+        _saving = true;
+        try
+        {
+            var result = await HelpdeskService.UpdateTicketStatusAsync(_selectedTicket.Id, newStatus);
+            if (result.Success)
+            {
+                Snackbar.Add("Ticket status updated", Severity.Success);
+                await ReloadSelectedTicketAsync(_selectedTicket.Id);
+                await LoadTicketsAsync();
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Status transition failed", Severity.Error);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task SubmitCommentAsync()
+    {
+        if (_selectedTicket is null || string.IsNullOrWhiteSpace(_newComment)) return;
+
+        _saving = true;
+        try
+        {
+            var result = await HelpdeskService.AddTicketCommentAsync(_selectedTicket.Id, _newComment, _newCommentInternal);
+            if (result.Success)
+            {
+                _newComment = string.Empty;
+                _newCommentInternal = false;
+                await ReloadSelectedTicketAsync(_selectedTicket.Id);
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Failed to post comment", Severity.Error);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private static string GetStatusName(int status) => status switch
+    {
+        1 => "Open",
+        2 => "Assigned",
+        3 => "In Progress",
+        4 => "Waiting User",
+        5 => "Resolved",
+        6 => "Closed",
+        _ => "Unknown"
+    };
+
+    private static Color GetStatusColor(int status) => status switch
+    {
+        1 => Color.Info,
+        2 => Color.Primary,
+        3 => Color.Secondary,
+        4 => Color.Warning,
+        5 => Color.Success,
+        6 => Color.Dark,
+        _ => Color.Default
+    };
+
+    private static string GetPriorityName(int priority) => priority switch
+    {
+        1 => "Low",
+        2 => "Medium",
+        3 => "High",
+        4 => "Critical",
+        _ => "Unknown"
+    };
+
+    private static Color GetPriorityColor(int priority) => priority switch
+    {
+        1 => Color.Default,
+        2 => Color.Info,
+        3 => Color.Warning,
+        4 => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string GetCategoryName(int category) => category switch
+    {
+        1 => "Network",
+        2 => "Hardware",
+        3 => "Software",
+        4 => "Account",
+        5 => "Security",
+        6 => "Server",
+        7 => "Database",
+        8 => "Other",
+        _ => "Unknown"
+    };
+}

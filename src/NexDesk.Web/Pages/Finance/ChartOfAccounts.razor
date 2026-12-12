@@ -1,0 +1,149 @@
+@page "/finance/chart-of-accounts"
+@using NexDesk.Web.Services
+@inject FinanceService FinanceService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Chart of Accounts - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Chart of Accounts</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage the general ledger accounts for financial tracking</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Accounts List</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">New Account</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_accounts" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.AccountCode" Title="Code" />
+                <PropertyColumn Property="x => x.Name" Title="Name" />
+                <PropertyColumn Property="x => GetAccountTypeName(x.AccountType)" Title="Type" />
+                <PropertyColumn Property="x => x.Description" Title="Description" />
+                <PropertyColumn Property="x => x.IsActive" Title="Active" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="AccountViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Class="mr-3 mb-n1" />
+            Create Account
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="_newAccount.AccountCode" Label="Account Code" Required="true" RequiredError="Code is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_newAccount.Name" Label="Account Name" Required="true" RequiredError="Name is required!" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="int" Label="Account Type" @bind-Value="_newAccount.AccountType" Required="true">
+                        <MudSelectItem Value="1">Asset</MudSelectItem>
+                        <MudSelectItem Value="2">Liability</MudSelectItem>
+                        <MudSelectItem Value="3">Equity</MudSelectItem>
+                        <MudSelectItem Value="4">Revenue</MudSelectItem>
+                        <MudSelectItem Value="5">Expense</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newAccount.Description" Label="Description" Lines="3" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success)">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AccountViewModel> _accounts = new();
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+    
+    private CreateAccountRequest _newAccount = new() { AccountType = 1 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAccountsAsync();
+    }
+
+    private async Task LoadAccountsAsync()
+    {
+        _loading = true;
+        try
+        {
+            _accounts = await FinanceService.GetAccountsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading accounts: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string GetAccountTypeName(int type)
+    {
+        return type switch
+        {
+            1 => "Asset",
+            2 => "Liability",
+            3 => "Equity",
+            4 => "Revenue",
+            5 => "Expense",
+            _ => "Unknown"
+        };
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newAccount = new CreateAccountRequest { AccountType = 1 };
+        _createDialogVisible = true;
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        var result = await FinanceService.CreateAccountAsync(_newAccount);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Account created successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadAccountsAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to create account", Severity.Error);
+        }
+    }
+}

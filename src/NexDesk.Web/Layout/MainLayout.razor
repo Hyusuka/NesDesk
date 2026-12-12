@@ -1,0 +1,92 @@
+@inherits LayoutComponentBase
+@inject AuthService AuthService
+@inject CustomAuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<MudThemeProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        <MudText Typo="Typo.h5" Class="ml-3">NexDesk ERP</MudText>
+        <MudSpacer />
+        
+        <AuthorizeView>
+            <Authorized>
+                <MudText Class="mr-4">Welcome, @context.User.Identity?.Name</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit" Edge="Edge.End" OnClick="Logout" />
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Color="Color.Inherit" Href="/login">Login</MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
+        
+    </MudAppBar>
+    <MudDrawer @bind-Open="_drawerOpen" Elevation="2">
+        <MudDrawerHeader>
+            <MudText Typo="Typo.h6">NexDesk</MudText>
+        </MudDrawerHeader>
+        <MudNavMenu>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
+            <AuthorizeView>
+                <Authorized>
+                    <MudNavGroup Title="Organization" Icon="@Icons.Material.Filled.Business" Expanded="true">
+                        <MudNavLink Href="/organization/companies" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CorporateFare">Companies</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Human Resources" Icon="@Icons.Material.Filled.People" Expanded="false">
+                        <MudNavLink Href="/hr/employees" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Badge">Employees</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="CRM" Icon="@Icons.Material.Filled.SupportAgent" Expanded="false">
+                        <MudNavLink Href="/crm/customers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.PeopleAlt">Customers</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Product & Catalog" Icon="@Icons.Material.Filled.Inventory2" Expanded="false">
+                        <MudNavLink Href="/catalog/products" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ShoppingCart">Products</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Inventory" Icon="@Icons.Material.Filled.Warehouse" Expanded="false">
+                        <MudNavLink Href="/inventory/warehouses" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Domain">Warehouses</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Procurement" Icon="@Icons.Material.Filled.LocalShipping" Expanded="false">
+                        <MudNavLink Href="/procurement/suppliers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Business">Suppliers</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Sales" Icon="@Icons.Material.Filled.PointOfSale" Expanded="false">
+                        <MudNavLink Href="/sales/orders" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ShoppingCart">Sales Orders</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Finance" Icon="@Icons.Material.Filled.AttachMoney" Expanded="false">
+                        <MudNavLink Href="/finance/chart-of-accounts" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountBalance">Chart of Accounts</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="Assets" Icon="@Icons.Material.Filled.DevicesOther" Expanded="false">
+                        <MudNavLink Href="/assets/directory" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Devices">Asset Directory</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavGroup Title="NexDesk ITSM" Icon="@Icons.Material.Filled.HeadsetMic" Expanded="true">
+                        <MudNavLink Href="/helpdesk/tickets" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ConfirmationNumber">Tickets</MudNavLink>
+                        <MudNavLink Href="/helpdesk/knowledge-base" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.MenuBook">Knowledge Base</MudNavLink>
+                    </MudNavGroup>
+                    <MudNavLink Href="/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
+                </Authorized>
+            </AuthorizeView>
+        </MudNavMenu>
+    </MudDrawer>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="my-4 pt-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    bool _drawerOpen = true;
+
+    void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        AuthStateProvider.NotifyAuthStateChanged();
+        Navigation.NavigateTo("/login");
+    }
+}

@@ -1,0 +1,176 @@
+@page "/organization/companies"
+@attribute [Authorize]
+@inject OrganizationService OrganizationService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Companies - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Companies</MudText>
+
+<MudPaper Elevation="2" Class="pa-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h6">Company List</MudText>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="OpenCreateDialog">
+            Add Company
+        </MudButton>
+    </div>
+
+    @if (_isLoading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_companies.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">No companies found. Click "Add Company" to create one.</MudAlert>
+    }
+    else
+    {
+        <MudTable Items="@_companies" Hover="true" Striped="true" Dense="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Registration No.</MudTh>
+                <MudTh>Tax No.</MudTh>
+                <MudTh>Currency</MudTh>
+                <MudTh>Created</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">
+                    <MudText Typo="Typo.body1" Style="font-weight: 600;">@context.Name</MudText>
+                </MudTd>
+                <MudTd DataLabel="Registration No.">@context.RegistrationNumber</MudTd>
+                <MudTd DataLabel="Tax No.">@context.TaxNumber</MudTd>
+                <MudTd DataLabel="Currency">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info">@(context.DefaultCurrencyCode ?? "N/A")</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Created">@context.CreatedAt.ToString("yyyy-MM-dd")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@* ─── Create Company Dialog ──────────────────────────────── *@
+
+<MudDialog @bind-Visible="_showCreateDialog" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Business" Class="mr-2" />
+            New Company
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_createForm">
+            <MudTextField @bind-Value="_newCompany.Name"
+                          T="string"
+                          Label="Company Name"
+                          Variant="Variant.Outlined"
+                          Required="true"
+                          RequiredError="Company name is required"
+                          Class="mb-3" />
+            <MudTextField @bind-Value="_newCompany.RegistrationNumber"
+                          T="string"
+                          Label="Registration Number"
+                          Variant="Variant.Outlined"
+                          Class="mb-3" />
+            <MudTextField @bind-Value="_newCompany.TaxNumber"
+                          T="string"
+                          Label="Tax Number"
+                          Variant="Variant.Outlined"
+                          Class="mb-3" />
+            <MudTextField @bind-Value="_newCompany.Address"
+                          T="string"
+                          Label="Address"
+                          Variant="Variant.Outlined"
+                          Lines="2"
+                          Class="mb-3" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseCreateDialog">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   OnClick="HandleCreateCompany"
+                   Disabled="@_isSaving">
+            @if (_isSaving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Create
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<CompanyViewModel> _companies = new();
+    private CreateCompanyRequest _newCompany = new();
+    private MudForm _createForm = null!;
+    private bool _isLoading = true;
+    private bool _showCreateDialog;
+    private bool _isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCompanies();
+    }
+
+    private async Task LoadCompanies()
+    {
+        _isLoading = true;
+        try
+        {
+            _companies = await OrganizationService.GetCompaniesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading companies: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newCompany = new CreateCompanyRequest();
+        _showCreateDialog = true;
+    }
+
+    private void CloseCreateDialog()
+    {
+        _showCreateDialog = false;
+    }
+
+    private async Task HandleCreateCompany()
+    {
+        await _createForm.Validate();
+        if (!_createForm.IsValid) return;
+
+        _isSaving = true;
+        try
+        {
+            var result = await OrganizationService.CreateCompanyAsync(_newCompany);
+            if (result.Success)
+            {
+                Snackbar.Add("Company created successfully!", Severity.Success);
+                _showCreateDialog = false;
+                await LoadCompanies();
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Failed to create company.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

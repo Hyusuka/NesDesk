@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-NexDesk.Worker-e59024ad-c54b-4348-b5f2-035ee6b7c78c</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NexDesk.Application\NexDesk.Application.csproj" />
+    <ProjectReference Include="..\NexDesk.Infrastructure\NexDesk.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

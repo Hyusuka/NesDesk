@@ -1,0 +1,137 @@
+@page "/inventory/warehouses"
+@using NexDesk.Web.Services
+@inject InventoryService InventoryService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Warehouses - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Warehouses</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage inventory storage locations</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Warehouse List</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">Add Warehouse</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_warehouses" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.Code" Title="Code" />
+                <PropertyColumn Property="x => x.Name" Title="Name" />
+                <PropertyColumn Property="x => x.Address" Title="Address" />
+                <PropertyColumn Property="x => x.IsActive" Title="Active" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="WarehouseViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.AddBox" Class="mr-3 mb-n1" />
+            Create Warehouse
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="_newWarehouse.Code" Label="Code" Required="true" RequiredError="Code is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_newWarehouse.Name" Label="Name" Required="true" RequiredError="Name is required!" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newWarehouse.Description" Label="Description" Lines="2" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newWarehouse.Address" Label="Address" Lines="3" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success)">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<WarehouseViewModel> _warehouses = new();
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+    
+    private WarehouseViewModel _newWarehouse = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWarehousesAsync();
+    }
+
+    private async Task LoadWarehousesAsync()
+    {
+        _loading = true;
+        try
+        {
+            _warehouses = await InventoryService.GetWarehousesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading warehouses: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newWarehouse = new WarehouseViewModel();
+        _createDialogVisible = true;
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        var request = new CreateWarehouseRequest
+        {
+            Name = _newWarehouse.Name,
+            Code = _newWarehouse.Code,
+            Description = _newWarehouse.Description,
+            Address = _newWarehouse.Address
+        };
+
+        var result = await InventoryService.CreateWarehouseAsync(request);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Warehouse created successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadWarehousesAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to create warehouse", Severity.Error);
+        }
+    }
+}

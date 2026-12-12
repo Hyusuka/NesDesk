@@ -1,0 +1,168 @@
+@page "/assets/directory"
+@using NexDesk.Web.Services
+@inject AssetService AssetService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Asset Directory - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Asset Directory</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-8">Manage company physical assets and their lifecycles</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Assets List</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">New Asset</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudDataGrid Items="@_assets" Filterable="true" SortMode="@SortMode.Multiple" Groupable="true" Loading="@_loading">
+            <Columns>
+                <PropertyColumn Property="x => x.AssetTag" Title="Asset Tag" />
+                <PropertyColumn Property="x => x.Name" Title="Name" />
+                <PropertyColumn Property="x => x.SerialNumber" Title="Serial Number" />
+                <PropertyColumn Property="x => GetStatusName(x.Status)" Title="Status" />
+                <PropertyColumn Property="x => x.PurchaseDate" Title="Purchase Date" Format="d" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="AssetViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Devices" Class="mr-3 mb-n1" />
+            Register Asset
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="@_success">
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newAsset.AssetTag" Label="Asset Tag" Required="true" RequiredError="Tag is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newAsset.SerialNumber" Label="Serial Number" Required="true" RequiredError="Serial is required!" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newAsset.Name" Label="Asset Name" Required="true" RequiredError="Name is required!" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_purchaseDate" Label="Purchase Date" Required="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="_newAsset.PurchasePrice" Label="Purchase Price" Format="C" Required="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_categoryIdString" Label="Category ID (Guid)" Required="true" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CancelDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreate" Disabled="@(!_success)">Register</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AssetViewModel> _assets = new();
+    private bool _loading = true;
+    
+    private bool _createDialogVisible;
+    private MudForm _form = null!;
+    private bool _success;
+    private DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    
+    private CreateAssetRequest _newAsset = new();
+    private DateTime? _purchaseDate = DateTime.Today;
+    private string _categoryIdString = Guid.NewGuid().ToString();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAssetsAsync();
+    }
+
+    private async Task LoadAssetsAsync()
+    {
+        _loading = true;
+        try
+        {
+            _assets = await AssetService.GetAssetsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading assets: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string GetStatusName(int status)
+    {
+        return status switch
+        {
+            1 => "Procured",
+            2 => "In Stock",
+            3 => "Assigned",
+            4 => "Maintenance",
+            5 => "Disposed",
+            _ => "Unknown"
+        };
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newAsset = new CreateAssetRequest();
+        _purchaseDate = DateTime.Today;
+        _categoryIdString = Guid.NewGuid().ToString(); // Mocking for now
+        _createDialogVisible = true;
+    }
+
+    private void CancelDialog()
+    {
+        _createDialogVisible = false;
+    }
+
+    private async Task SubmitCreate()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        if (Guid.TryParse(_categoryIdString, out var categoryId))
+        {
+            _newAsset.CategoryId = categoryId;
+        }
+        else
+        {
+            Snackbar.Add("Invalid Category ID format.", Severity.Error);
+            return;
+        }
+
+        if (_purchaseDate.HasValue)
+        {
+            _newAsset.PurchaseDate = _purchaseDate.Value;
+        }
+
+        var result = await AssetService.CreateAssetAsync(_newAsset);
+
+        if (result.Success)
+        {
+            Snackbar.Add("Asset registered successfully", Severity.Success);
+            _createDialogVisible = false;
+            await LoadAssetsAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to register asset", Severity.Error);
+        }
+    }
+}

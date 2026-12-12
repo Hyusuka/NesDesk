@@ -1,0 +1,228 @@
+@page "/helpdesk/knowledge-base"
+@attribute [Authorize]
+@inject HelpdeskService HelpdeskService
+@inject HrService HrService
+@inject ISnackbar Snackbar
+
+<PageTitle>Knowledge Base - NexDesk ERP</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">IT Knowledge Base</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-6">Standard operating procedures, troubleshooting guides, and self-service articles</MudText>
+
+<MudCard Elevation="25" Class="mb-8">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Articles</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">New Article</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudGrid Class="mb-4">
+            <MudItem xs="12" sm="7">
+                <MudTextField @bind-Value="_search" Label="Search title, category, or content" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="3" Class="d-flex align-center">
+                <MudCheckBox @bind-Value="_publishedOnly" Label="Published only" Color="Color.Primary" />
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex align-center">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" OnClick="LoadArticlesAsync">Search</MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudDataGrid Items="@_articles" Filterable="true" SortMode="@SortMode.Multiple" Loading="@_loading" Hover="true" Dense="true">
+            <Columns>
+                <PropertyColumn Property="x => x.Title" Title="Title" />
+                <PropertyColumn Property="x => x.Category" Title="Category" />
+                <PropertyColumn Property="x => x.AuthorName" Title="Author" />
+                <TemplateColumn Title="Status">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="@(context.Item.IsPublished ? Color.Success : Color.Default)">
+                            @(context.Item.IsPublished ? "Published" : "Draft")
+                        </MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+                <PropertyColumn Property="x => x.CreatedAt" Title="Created" Format="yyyy-MM-dd" />
+                <TemplateColumn Title="Actions" Sortable="false">
+                    <CellTemplate>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => OpenReadDialog(context.Item))">View</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="@(() => TogglePublishAsync(context.Item))">
+                            @(context.Item.IsPublished ? "Unpublish" : "Publish")
+                        </MudButton>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="KnowledgeArticleViewModel" />
+            </PagerContent>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_createDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.MenuBook" Class="mr-3 mb-n1" />
+            Create Knowledge Article
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_createForm" @bind-IsValid="@_createValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newArticle.Title" Label="Title" Required="true" RequiredError="Title is required" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="_newArticle.Category" Label="Category" Required="true" RequiredError="Category is required" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_newArticle.AuthorId" T="Guid?" Label="Author" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var emp in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)emp.Id)">@emp.FirstName @emp.LastName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newArticle.Content" Label="Content" Lines="6" Required="true" RequiredError="Content is required" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudCheckBox @bind-Value="_newArticle.IsPublished" Label="Publish immediately" Color="Color.Success" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _createDialogVisible = false)">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SubmitCreateAsync" Disabled="@(_saving || !_createValid)">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_readDialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@_viewingArticle?.Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_viewingArticle is not null)
+        {
+            <MudText Typo="Typo.caption" Class="mb-3">
+                Category: @_viewingArticle.Category | Author: @_viewingArticle.AuthorName | Created: @_viewingArticle.CreatedAt.ToString("yyyy-MM-dd")
+            </MudText>
+            <MudPaper Outlined="true" Class="pa-4 mt-2">
+                <MudText Typo="Typo.body1" Style="white-space: pre-wrap;">@_viewingArticle.Content</MudText>
+            </MudPaper>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _readDialogVisible = false)">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<KnowledgeArticleViewModel> _articles = [];
+    private List<EmployeeViewModel> _employees = [];
+    private bool _loading = true;
+    private bool _saving;
+
+    private string? _search;
+    private bool _publishedOnly;
+
+    private bool _createDialogVisible;
+    private MudForm _createForm = null!;
+    private bool _createValid;
+    private CreateKnowledgeArticleRequest _newArticle = new();
+
+    private bool _readDialogVisible;
+    private KnowledgeArticleViewModel? _viewingArticle;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadArticlesAsync(), LoadEmployeesAsync());
+    }
+
+    private async Task LoadEmployeesAsync()
+    {
+        try
+        {
+            _employees = await HrService.GetEmployeesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading employees: {ex.Message}", Severity.Warning);
+        }
+    }
+
+    private async Task LoadArticlesAsync()
+    {
+        _loading = true;
+        try
+        {
+            _articles = await HelpdeskService.GetKnowledgeArticlesAsync(null, _publishedOnly ? true : null, _search);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading articles: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _newArticle = new CreateKnowledgeArticleRequest
+        {
+            AuthorId = _employees.FirstOrDefault()?.Id
+        };
+        _createDialogVisible = true;
+    }
+
+    private void OpenReadDialog(KnowledgeArticleViewModel article)
+    {
+        _viewingArticle = article;
+        _readDialogVisible = true;
+    }
+
+    private async Task SubmitCreateAsync()
+    {
+        await _createForm.Validate();
+        if (!_createForm.IsValid) return;
+
+        _saving = true;
+        try
+        {
+            var result = await HelpdeskService.CreateKnowledgeArticleAsync(_newArticle);
+            if (result.Success)
+            {
+                Snackbar.Add("Knowledge article created", Severity.Success);
+                _createDialogVisible = false;
+                await LoadArticlesAsync();
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Failed to create article", Severity.Error);
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task TogglePublishAsync(KnowledgeArticleViewModel article)
+    {
+        var result = await HelpdeskService.SetKnowledgeArticlePublishedAsync(article.Id, !article.IsPublished);
+        if (result.Success)
+        {
+            Snackbar.Add(article.IsPublished ? "Article unpublished" : "Article published", Severity.Success);
+            await LoadArticlesAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to update article", Severity.Error);
+        }
+    }
+}
